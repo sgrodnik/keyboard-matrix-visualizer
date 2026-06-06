@@ -86,36 +86,77 @@ function draw() {
     ctx.translate(camera.x, camera.y);
     ctx.scale(camera.scale, camera.scale);
 
+    // Вспомогательная функция для рисования сегмента с обходом препятствий
+    const drawSegment = (p1, p2, isDashed) => {
+        const midX = (p1.x + p2.x) / 2;
+        const midY = (p1.y + p2.y) / 2;
+        
+        // Ищем "чужой" узел, который ближе всего к середине этого отрезка
+        let intruder = null;
+        let minDist = NODE_RADIUS * 1.5; // Порог чувствительности
+
+        for (const node of nodes) {
+            if (node === p1 || node === p2) continue;
+            const dist = Math.hypot(node.x - midX, node.y - midY);
+            if (dist < minDist) {
+                minDist = dist;
+                intruder = node;
+            }
+        }
+
+        ctx.beginPath();
+        if (isDashed) ctx.setLineDash([8, 4]);
+        else ctx.setLineDash([]);
+
+        if (intruder) {
+            // Вычисляем вектор смещения для контрольной точки кривой
+            // Направление: перпендикулярно отрезку p1-p2 в сторону ОТ нарушителя
+            const dx = p2.x - p1.x;
+            const dy = p2.y - p1.y;
+            const len = Math.hypot(dx, dy);
+            
+            // Нормаль (перпендикуляр)
+            let nx = -dy / len;
+            let ny = dx / len;
+
+            // Определяем, с какой стороны находится нарушитель
+            const dot = (intruder.x - midX) * nx + (intruder.y - midY) * ny;
+            if (dot > 0) { nx = -nx; ny = -ny; }
+
+            // Вычисляем динамическое смещение: золотая середина
+            const intensity = Math.max(0, (NODE_RADIUS * 1.8) - minDist);
+            const offset = NODE_RADIUS * 0.4 + intensity * 1.1; 
+
+            const cpX = midX + nx * offset;
+            const cpY = midY + ny * offset;
+
+            ctx.moveTo(p1.x, p1.y);
+            ctx.quadraticCurveTo(cpX, cpY, p2.x, p2.y);
+        } else {
+            ctx.moveTo(p1.x, p1.y);
+            ctx.lineTo(p2.x, p2.y);
+        }
+        ctx.stroke();
+    };
+
     // 1. Отрисовка линий
-    ctx.lineWidth = 2; // Сделаем линии чуть толще для лучшей видимости цвета
+    ctx.lineWidth = 2;
 
     // Ряды (Rows) - Сплошные
     for (let r = 1; r <= GRID_SIZE; r++) {
         const rowNodes = nodes.filter(n => n.r === r).sort((a, b) => a.c - b.c);
-        if (rowNodes.length > 0) {
-            ctx.beginPath();
-            ctx.setLineDash([]);
-            ctx.strokeStyle = COLORS[r - 1]; // Цвет ряда
-            ctx.moveTo(rowNodes[0].x, rowNodes[0].y);
-            for (let i = 1; i < rowNodes.length; i++) {
-                ctx.lineTo(rowNodes[i].x, rowNodes[i].y);
-            }
-            ctx.stroke();
+        ctx.strokeStyle = COLORS[r - 1];
+        for (let i = 0; i < rowNodes.length - 1; i++) {
+            drawSegment(rowNodes[i], rowNodes[i + 1], false);
         }
     }
 
     // Столбцы (Cols) - Пунктирные
     for (let c = 1; c <= GRID_SIZE; c++) {
         const colNodesSorted = nodes.filter(n => n.c === c).sort((a, b) => a.r - b.r);
-        if (colNodesSorted.length > 0) {
-            ctx.beginPath();
-            ctx.setLineDash([8, 4]); // Более выразительный пунктир
-            ctx.strokeStyle = COLORS[c - 1]; // Цвет столбца
-            ctx.moveTo(colNodesSorted[0].x, colNodesSorted[0].y);
-            for (let i = 1; i < colNodesSorted.length; i++) {
-                ctx.lineTo(colNodesSorted[i].x, colNodesSorted[i].y);
-            }
-            ctx.stroke();
+        ctx.strokeStyle = COLORS[c - 1];
+        for (let i = 0; i < colNodesSorted.length - 1; i++) {
+            drawSegment(colNodesSorted[i], colNodesSorted[i + 1], true);
         }
     }
 
