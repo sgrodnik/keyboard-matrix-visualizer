@@ -8,6 +8,9 @@ const UI = {
     rotate180: document.getElementById('rotate180'),
     snapToGrid: document.getElementById('snapToGrid'),
     resetPositions: document.getElementById('resetPositions'),
+    exportJSON: document.getElementById('exportJSON'),
+    importJSON: document.getElementById('importJSON'),
+    fileInput: document.getElementById('fileInput'),
     labelContainer: document.getElementById('labelContainer'),
     nodeLabel: document.getElementById('nodeLabel'),
     nodeDisabled: document.getElementById('nodeDisabled')
@@ -272,6 +275,40 @@ UI.snapToGrid.onclick = () => {
     saveNodes();
 };
 UI.resetPositions.onclick = () => { if (confirm('Сбросить позиции?')) resetToGrid(); };
+
+UI.exportJSON.onclick = () => {
+    const data = JSON.stringify(nodes, null, 2);
+    const blob = new Blob([data], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `keyboard_matrix_${new Date().toISOString().slice(0,10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+};
+
+UI.importJSON.onclick = () => {
+    UI.fileInput.click();
+};
+
+UI.fileInput.onchange = (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (e) => {
+        try {
+            const data = JSON.parse(e.target.result);
+            if (Array.isArray(data)) {
+                nodes = data;
+                saveNodes();
+                alert('Данные успешно импортированы!');
+            }
+        } catch(err) {
+            alert('Ошибка при чтении файла');
+        }
+    };
+    reader.readAsText(file);
+};
 
 UI.nodeLabel.oninput = () => {
     const selectedNodes = nodes.filter(n => n.selected);
