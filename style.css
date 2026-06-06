@@ -14,38 +14,40 @@ body, html {
     touch-action: none;
 }
 
-.ui-overlay {
+.ui-panel {
     position: fixed;
-    top: 20px;
-    left: 20px;
     display: flex;
-    flex-direction: column;
-    gap: 10px;
+    gap: 6px;
     pointer-events: none;
+    z-index: 10;
 }
 
-.ui-overlay button {
+.top-left { top: 15px; left: 15px; flex-direction: column; }
+.top-right { top: 15px; right: 15px; flex-direction: column; align-items: flex-end; }
+.bottom-right { bottom: 15px; right: 15px; }
+
+.ui-panel button {
     pointer-events: auto;
-    background: #fff;
+    background: rgba(255, 255, 255, 0.9);
     border: 1px solid #ccc;
-    padding: 8px 16px;
-    border-radius: 4px;
-    font-size: 14px;
+    padding: 4px 10px;
+    border-radius: 3px;
+    font-size: 12px;
     cursor: pointer;
-    box-shadow: 0 2px 4px rgba(0,0,0,0.05);
-    transition: background 0.2s;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+    white-space: nowrap;
 }
 
-.ui-overlay button:active {
-    background: #f0f0f0;
+.ui-panel button:active {
+    background: #eee;
 }
 
-.btn-sm {
-    font-size: 11px !important;
-    padding: 4px 8px !important;
-    opacity: 0.6;
+.ui-panel button:disabled {
+    opacity: 0.3;
+    cursor: default;
 }
 
-.micro-menu {
-    margin-top: 20px;
+.btn-danger {
+    color: #a00;
+    border-color: #fcc !important;
 }

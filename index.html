@@ -9,14 +9,19 @@
 <body>
     <canvas id="canvas"></canvas>
     
-    <div class="ui-overlay">
-        <button id="resetSelection">Сбросить выделение</button>
-        <button id="invertSelection">Инвертировать</button>
+    <div class="ui-panel top-left">
+        <button id="resetSelection">Сбросить всё</button>
+        <button id="invertSelection">Инверсия</button>
+        <button id="undoSelection" disabled>Вернуть выделение</button>
+    </div>
+
+    <div class="ui-panel top-right">
         <button id="rotate180">Развернуть 180°</button>
         <button id="snapToGrid">Выровнять по сетке</button>
-        <div class="micro-menu">
-            <button id="resetPositions" class="btn-sm">Сброс позиций</button>
-        </div>
+    </div>
+
+    <div class="ui-panel bottom-right">
+        <button id="resetPositions" class="btn-danger">Сброс позиций</button>
     </div>
 
     <script src="script.js"></script>
