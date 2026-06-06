@@ -5,6 +5,7 @@ const UI = {
     resetSelection: document.getElementById('resetSelection'),
     invertSelection: document.getElementById('invertSelection'),
     rotate180: document.getElementById('rotate180'),
+    snapToGrid: document.getElementById('snapToGrid'),
     resetPositions: document.getElementById('resetPositions')
 };
 
@@ -318,6 +319,17 @@ UI.rotate180.onclick = () => {
         n.y = 2 * cy - n.y;
     });
 
+    saveNodes();
+};
+
+UI.snapToGrid.onclick = () => {
+    const step = INITIAL_GAP / 5; // 80 / 5 = 16
+    nodes.forEach(n => {
+        if (n.selected) {
+            n.x = Math.round(n.x / step) * step;
+            n.y = Math.round(n.y / step) * step;
+        }
+    });
     saveNodes();
 };
 
