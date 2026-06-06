@@ -7,6 +7,7 @@ const UI = {
     undoSelection: document.getElementById('undoSelection'),
     rotate180: document.getElementById('rotate180'),
     snapToGrid: document.getElementById('snapToGrid'),
+    optimizeConnections: document.getElementById('optimizeConnections'),
     resetPositions: document.getElementById('resetPositions'),
     exportJSON: document.getElementById('exportJSON'),
     importJSON: document.getElementById('importJSON'),
@@ -43,9 +44,42 @@ let isSingleDragMode = false;
 function initNodes() {
     const saved = localStorage.getItem('keyboard_matrix_nodes');
     if (saved) {
-        try { nodes = JSON.parse(saved); return; } catch(e) {}
+        try { 
+            nodes = JSON.parse(saved); 
+            // Проверяем, есть ли свойства родителей хотя бы у кого-то
+            const needsDefaults = nodes.length > 0 && !nodes.some(n => n.rowParentId !== undefined || n.colParentId !== undefined);
+            if (needsDefaults) {
+                applyDefaultConnections();
+                saveNodes();
+            }
+            return; 
+        } catch(e) {}
     }
     resetToGrid();
+}
+
+function applyDefaultConnections() {
+    nodes.forEach(n => { n.rowParentId = null; n.colParentId = null; });
+    for (let r = 1; r <= GRID_SIZE; r++) {
+        const rowNodes = nodes.filter(n => n.r === r).sort((a, b) => {
+            const numA = parseInt(a.id.split('-C')[1]);
+            const numB = parseInt(b.id.split('-C')[1]);
+            return numA - numB;
+        });
+        for (let i = 1; i < rowNodes.length; i++) {
+            rowNodes[i].rowParentId = rowNodes[i-1].id;
+        }
+    }
+    for (let c = 1; c <= GRID_SIZE; c++) {
+        const colNodes = nodes.filter(n => n.c === c).sort((a, b) => {
+            const numA = parseInt(a.id.split('R')[1]);
+            const numB = parseInt(b.id.split('R')[1]);
+            return numA - numB;
+        });
+        for (let i = 1; i < colNodes.length; i++) {
+            colNodes[i].colParentId = colNodes[i-1].id;
+        }
+    }
 }
 
 function resetToGrid() {
@@ -54,9 +88,19 @@ function resetToGrid() {
     const startY = (window.innerHeight - (GRID_SIZE - 1) * INITIAL_GAP) / 2;
     for (let r = 1; r <= GRID_SIZE; r++) {
         for (let c = 1; c <= GRID_SIZE; c++) {
-            nodes.push({ id: `R${r}-C${c}`, r, c, x: startX + (c - 1) * INITIAL_GAP, y: startY + (r - 1) * INITIAL_GAP, selected: false });
+            nodes.push({ 
+                id: `R${r}-C${c}`, r, c, 
+                x: startX + (c - 1) * INITIAL_GAP, 
+                y: startY + (r - 1) * INITIAL_GAP, 
+                selected: false,
+                label: '',
+                disabled: false,
+                rowParentId: null,
+                colParentId: null
+            });
         }
     }
+    applyDefaultConnections();
     saveNodes();
 }
 
@@ -69,6 +113,36 @@ function saveSelectionState() {
     selectionHistory.push(state);
     if (selectionHistory.length > 20) selectionHistory.shift();
     UI.undoSelection.disabled = false;
+}
+
+function isNodeConnectedToRoot(node) {
+    if (node.disabled) return true;
+    
+    // Проверка ряда
+    let hasRowPath = false;
+    let curr = node;
+    let visited = new Set();
+    while (curr && !visited.has(curr.id)) {
+        visited.add(curr.id);
+        const rowNodes = nodes.filter(n => n.r === node.r && !n.disabled);
+        const root = rowNodes.sort((a, b) => parseInt(a.id.split('-C')[1]) - parseInt(b.id.split('-C')[1]))[0];
+        if (curr === root) { hasRowPath = true; break; }
+        curr = nodes.find(n => n.id === curr.rowParentId);
+    }
+
+    // Проверка столбца
+    let hasColPath = false;
+    curr = node;
+    visited = new Set();
+    while (curr && !visited.has(curr.id)) {
+        visited.add(curr.id);
+        const colNodes = nodes.filter(n => n.c === node.c && !n.disabled);
+        const root = colNodes.sort((a, b) => parseInt(a.id.split('R')[1]) - parseInt(b.id.split('R')[1]))[0];
+        if (curr === root) { hasColPath = true; break; }
+        curr = nodes.find(n => n.id === curr.colParentId);
+    }
+
+    return hasRowPath && hasColPath;
 }
 
 function toWorld(x, y) {
@@ -84,6 +158,7 @@ function draw() {
     ctx.scale(camera.scale, camera.scale);
 
     const drawSegment = (p1, p2, isDashed) => {
+        if (!p1 || !p2 || p1.disabled || p2.disabled) return;
         const midX = (p1.x + p2.x) / 2;
         const midY = (p1.y + p2.y) / 2;
         let intruder = null, minDist = NODE_RADIUS * 1.8;
@@ -110,27 +185,50 @@ function draw() {
     };
 
     ctx.lineWidth = 2;
-    for (let r = 1; r <= GRID_SIZE; r++) {
-        const rowNodes = nodes.filter(n => n.r === r && !n.disabled).sort((a, b) => a.c - b.c);
-        ctx.strokeStyle = COLORS[r - 1];
-        for (let i = 0; i < rowNodes.length - 1; i++) drawSegment(rowNodes[i], rowNodes[i + 1], false);
-    }
-    for (let c = 1; c <= GRID_SIZE; c++) {
-        const colNodesSorted = nodes.filter(n => n.c === c && !n.disabled).sort((a, b) => a.r - b.r);
-        ctx.strokeStyle = COLORS[c - 1];
-        for (let i = 0; i < colNodesSorted.length - 1; i++) drawSegment(colNodesSorted[i], colNodesSorted[i + 1], true);
-    }
-
+    // Рисуем связи по родителю
     nodes.forEach(node => {
-        ctx.setLineDash([]); ctx.beginPath(); ctx.arc(node.x, node.y, NODE_RADIUS, 0, Math.PI * 2);
-        
-        ctx.globalAlpha = node.disabled ? 0.2 : 1.0;
-        ctx.fillStyle = node.selected ? '#333' : '#fff'; ctx.fill();
-        ctx.strokeStyle = '#333'; ctx.stroke();
-        
-        ctx.fillStyle = node.selected ? '#fff' : '#333';
-        ctx.font = '10px Arial'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-        
+        if (node.disabled) return;
+        if (node.rowParentId) {
+            const parent = nodes.find(n => n.id === node.rowParentId);
+            ctx.strokeStyle = COLORS[node.r - 1];
+            drawSegment(node, parent, false);
+        }
+        if (node.colParentId) {
+            const parent = nodes.find(n => n.id === node.colParentId);
+            ctx.strokeStyle = COLORS[node.c - 1];
+            drawSegment(node, parent, true);
+        }
+    });
+
+        nodes.forEach(node => {
+
+            ctx.setLineDash([]); ctx.beginPath(); ctx.arc(node.x, node.y, NODE_RADIUS, 0, Math.PI * 2);
+
+            
+
+            ctx.globalAlpha = node.disabled ? 0.2 : 1.0;
+
+            ctx.fillStyle = node.selected ? '#333' : '#fff'; ctx.fill();
+
+            
+
+            // Проверка на разрыв (сиротство)
+
+            const isOrphan = !node.disabled && !isNodeConnectedToRoot(node);
+
+            ctx.strokeStyle = isOrphan ? '#ff0000' : '#333';
+
+            ctx.lineWidth = isOrphan ? 3 : 1;
+
+            ctx.stroke();
+
+            
+
+            ctx.lineWidth = 1; // reset
+
+            ctx.fillStyle = node.selected ? '#fff' : '#333';
+
+            ctx.font = '10px Arial'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
         if (node.label) {
             ctx.fillText(node.id, node.x, node.y - 7);
             ctx.fillText(node.label, node.x, node.y + 7);
@@ -140,31 +238,23 @@ function draw() {
         ctx.globalAlpha = 1.0;
     });
 
-    // Update label UI
     const selectedNodes = nodes.filter(n => n.selected);
+    UI.optimizeConnections.disabled = selectedNodes.length === 0;
+    
     if (selectedNodes.length === 1) {
         UI.labelContainer.style.display = 'flex';
-        if (document.activeElement !== UI.nodeLabel) {
-            UI.nodeLabel.value = selectedNodes[0].label || '';
-        }
+        if (document.activeElement !== UI.nodeLabel) UI.nodeLabel.value = selectedNodes[0].label || '';
         UI.nodeDisabled.checked = !!selectedNodes[0].disabled;
-    } else {
-        UI.labelContainer.style.display = 'none';
-    }
+    } else { UI.labelContainer.style.display = 'none'; }
 
     ctx.restore();
-
     if (isSelectionBox) {
-        const left = Math.min(selectionStart.x, selectionEnd.x);
-        const top = Math.min(selectionStart.y, selectionEnd.y);
-        const width = Math.abs(selectionEnd.x - selectionStart.x);
-        const height = Math.abs(selectionEnd.y - selectionStart.y);
+        const left = Math.min(selectionStart.x, selectionEnd.x), top = Math.min(selectionStart.y, selectionEnd.y);
+        const width = Math.abs(selectionEnd.x - selectionStart.x), height = Math.abs(selectionEnd.y - selectionStart.y);
         const isCrossing = selectionEnd.x < selectionStart.x;
         ctx.strokeStyle = isCrossing ? 'rgba(0, 255, 0, 0.8)' : 'rgba(0, 100, 255, 0.8)';
         ctx.fillStyle = isCrossing ? 'rgba(0, 255, 0, 0.1)' : 'rgba(0, 100, 255, 0.1)';
-        ctx.lineWidth = 1;
-        ctx.fillRect(left, top, width, height);
-        ctx.strokeRect(left, top, width, height);
+        ctx.lineWidth = 1; ctx.fillRect(left, top, width, height); ctx.strokeRect(left, top, width, height);
     }
     requestAnimationFrame(draw);
 }
@@ -183,9 +273,7 @@ canvas.addEventListener('pointerdown', e => {
             else { isSingleDragMode = false; if (!tapTarget.selected) tapTarget.selected = true; }
             initialNodesState = nodes.map(n => ({ x: n.x, y: n.y, selected: n.selected }));
         } else {
-            isSelectionBox = true;
-            selectionStart = { x: e.clientX, y: e.clientY };
-            selectionEnd = { x: e.clientX, y: e.clientY };
+            isSelectionBox = true; selectionStart = { x: e.clientX, y: e.clientY }; selectionEnd = { x: e.clientX, y: e.clientY };
         }
     } else if (pointers.size === 2) {
         isDraggingNodes = false; isSelectionBox = false;
@@ -196,10 +284,8 @@ canvas.addEventListener('pointerdown', e => {
 
 canvas.addEventListener('pointermove', e => {
     const prevPointer = pointers.get(e.pointerId); if (!prevPointer) return;
-    const dx_screen = e.clientX - prevPointer.clientX;
-    const dy_screen = e.clientY - prevPointer.clientY;
+    const dx_screen = e.clientX - prevPointer.clientX, dy_screen = e.clientY - prevPointer.clientY;
     pointers.set(e.pointerId, e);
-
     if (pointers.size === 1) {
         if (isDraggingNodes) {
             const worldPos = toWorld(e.clientX, e.clientY);
@@ -232,23 +318,14 @@ canvas.addEventListener('pointerup', e => {
             else if (isSingleDragMode) { tapTarget.selected = false; }
             saveNodes();
         } else if (isSelectionBox) {
-            if (!hasMoved) {
-                // Тап по пустому месту
+            if (!hasMoved) { saveSelectionState(); nodes.forEach(n => n.selected = false); }
+            else {
                 saveSelectionState();
-                nodes.forEach(n => n.selected = false);
-            } else {
-                // Прямоугольное выделение
-                saveSelectionState();
-                const wStart = toWorld(selectionStart.x, selectionStart.y);
-                const wEnd = toWorld(selectionEnd.x, selectionEnd.y);
-                const left = Math.min(wStart.x, wEnd.x), right = Math.max(wStart.x, wEnd.x);
-                const top = Math.min(wStart.y, wEnd.y), bottom = Math.max(wStart.y, wEnd.y);
+                const wStart = toWorld(selectionStart.x, selectionStart.y), wEnd = toWorld(selectionEnd.x, selectionEnd.y);
+                const left = Math.min(wStart.x, wEnd.x), right = Math.max(wStart.x, wEnd.x), top = Math.min(wStart.y, wEnd.y), bottom = Math.max(wStart.y, wEnd.y);
                 const isCrossing = selectionEnd.x < selectionStart.x;
-
                 nodes.forEach(n => {
-                    const inRect = isCrossing 
-                        ? (n.x + NODE_RADIUS > left && n.x - NODE_RADIUS < right && n.y + NODE_RADIUS > top && n.y - NODE_RADIUS < bottom)
-                        : (n.x - NODE_RADIUS > left && n.x + NODE_RADIUS < right && n.y - NODE_RADIUS > top && n.y + NODE_RADIUS < bottom);
+                    const inRect = isCrossing ? (n.x + NODE_RADIUS > left && n.x - NODE_RADIUS < right && n.y + NODE_RADIUS > top && n.y - NODE_RADIUS < bottom) : (n.x - NODE_RADIUS > left && n.x + NODE_RADIUS < right && n.y - NODE_RADIUS > top && n.y + NODE_RADIUS < bottom);
                     if (inRect) n.selected = !n.selected;
                 });
             }
@@ -274,56 +351,82 @@ UI.snapToGrid.onclick = () => {
     nodes.forEach(n => { if (n.selected) { n.x = Math.round(n.x / step) * step; n.y = Math.round(n.y / step) * step; } });
     saveNodes();
 };
-UI.resetPositions.onclick = () => { if (confirm('Сбросить позиции?')) resetToGrid(); };
 
+UI.optimizeConnections.onclick = () => {
+    // Безопасная оптимизация: строим дерево от корня
+    const optimizeLine = (lineNodes, parentKey) => {
+        if (lineNodes.length < 2) return;
+        // Сортируем по "паспорту", чтобы найти корень (R1 или C1)
+        const root = [...lineNodes].sort((a, b) => {
+            const valA = parseInt(a.id.match(/\d+/)[0]);
+            const valB = parseInt(b.id.match(/\d+/)[0]);
+            return valA - valB;
+        })[0];
+
+        let connected = [root];
+        let unconnected = lineNodes.filter(n => n !== root);
+        
+        // Сбрасываем текущие связи для этой линии у ВСЕХ узлов (чтобы перестроить чисто)
+        lineNodes.forEach(n => { if (n !== root) n[parentKey] = null; });
+
+        while (unconnected.length > 0) {
+            let bestDist = Infinity;
+            let bestChildIdx = -1;
+            let bestParent = null;
+
+            unconnected.forEach((u, uIdx) => {
+                connected.forEach(c => {
+                    const d = Math.hypot(u.x - c.x, u.y - c.y);
+                    if (d < bestDist) {
+                        bestDist = d;
+                        bestChildIdx = uIdx;
+                        bestParent = c;
+                    }
+                });
+            });
+
+            if (bestChildIdx !== -1) {
+                const child = unconnected[bestChildIdx];
+                child[parentKey] = bestParent.id;
+                connected.push(child);
+                unconnected.splice(bestChildIdx, 1);
+            } else break;
+        }
+    };
+
+    // Оптимизируем только те линии, где есть выделенные узлы
+    const affectedRows = new Set(nodes.filter(n => n.selected).map(n => n.r));
+    const affectedCols = new Set(nodes.filter(n => n.selected).map(n => n.c));
+
+    affectedRows.forEach(r => optimizeLine(nodes.filter(n => n.r === r && !n.disabled), 'rowParentId'));
+    affectedCols.forEach(c => optimizeLine(nodes.filter(n => n.c === c && !n.disabled), 'colParentId'));
+    
+    saveNodes();
+};
+
+UI.resetPositions.onclick = () => { if (confirm('Сбросить позиции?')) resetToGrid(); };
 UI.exportJSON.onclick = () => {
     const data = JSON.stringify(nodes, null, 2);
     const blob = new Blob([data], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `keyboard_matrix_${new Date().toISOString().slice(0,10)}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
+    const a = document.createElement('a'); a.href = url; a.download = `keyboard_matrix_${new Date().toISOString().slice(0,10)}.json`; a.click(); URL.revokeObjectURL(url);
 };
-
-UI.importJSON.onclick = () => {
-    UI.fileInput.click();
-};
-
+UI.importJSON.onclick = () => UI.fileInput.click();
 UI.fileInput.onchange = (e) => {
-    const file = e.target.files[0];
-    if (!file) return;
+    const file = e.target.files[0]; if (!file) return;
     const reader = new FileReader();
     reader.onload = (e) => {
-        try {
-            const data = JSON.parse(e.target.result);
-            if (Array.isArray(data)) {
-                nodes = data;
-                saveNodes();
-                alert('Данные успешно импортированы!');
-            }
-        } catch(err) {
-            alert('Ошибка при чтении файла');
-        }
+        try { const data = JSON.parse(e.target.result); if (Array.isArray(data)) { nodes = data; saveNodes(); alert('Данные импортированы!'); } } catch(err) { alert('Ошибка чтения'); }
     };
     reader.readAsText(file);
 };
-
 UI.nodeLabel.oninput = () => {
-    const selectedNodes = nodes.filter(n => n.selected);
-    if (selectedNodes.length === 1) {
-        selectedNodes[0].label = UI.nodeLabel.value;
-        saveNodes();
-    }
+    const sel = nodes.filter(n => n.selected);
+    if (sel.length === 1) { sel[0].label = UI.nodeLabel.value; saveNodes(); }
 };
-
 UI.nodeDisabled.onchange = () => {
-    const selectedNodes = nodes.filter(n => n.selected);
-    if (selectedNodes.length === 1) {
-        selectedNodes[0].disabled = UI.nodeDisabled.checked;
-        saveNodes();
-    }
+    const sel = nodes.filter(n => n.selected);
+    if (sel.length === 1) { sel[0].disabled = UI.nodeDisabled.checked; saveNodes(); }
 };
 
 initNodes(); draw();
