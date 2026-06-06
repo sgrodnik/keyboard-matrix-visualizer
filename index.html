@@ -20,8 +20,10 @@
                 <button id="undoSelection" title="Restore previous selection" disabled>Restore Selection</button>
                 <div class="dropdown-divider"></div>
                 <button id="addMatrix" title="Add a new matrix grid">+ Add Matrix</button>
+                <button id="cloneMatrix" title="Clone the matrix of the selected node">Clone Matrix</button>
                 <button id="deleteSelected" class="btn-danger" title="Permanently delete selected nodes">Delete Selected</button>
                 <button id="resetPositions" title="Reset selected nodes to a grid layout">Reset Selection Position</button>
+                <button id="flipHorizontal" title="Flip selected nodes horizontally">Flip Horizontal</button>
                 <div class="dropdown-divider"></div>
                 <button id="exportJSON" title="Export current layout to JSON file">Export JSON</button>
                 <button id="importJSON" title="Import layout from JSON file">Import JSON</button>
@@ -66,10 +68,12 @@
                 <strong>Functions:</strong>
                 <ul>
                     <li><strong>Rotate 180°:</strong> Mirrors selected nodes around their center.</li>
+                    <li><strong>Flip Horizontal:</strong> Mirrors selected nodes horizontally (available in Menu).</li>
                     <li><strong>Snap to Grid:</strong> Aligns nodes to 16px grid for precision.</li>
                     <li><strong>Optimize Paths:</strong> Reroutes wires to physical nearest neighbors (no cycles).</li>
+                    <li><strong>Clone Matrix:</strong> Creates a copy of the selected node's matrix.</li>
                     <li><strong>Reset Selection Position:</strong> Re-grids selected nodes based on their current top-left.</li>
-                    <li><strong>Disable:</strong> Bypasses a node in the electrical chain.</li>
+                    <li><strong>Disable:</strong> Bypasses a node in the electrical chain (wires go through it).</li>
                 </ul>
             </div>
             <div class="modal-footer">

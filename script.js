@@ -14,8 +14,10 @@ const UI = {
     snapToGrid: document.getElementById('snapToGrid'),
     optimizeConnections: document.getElementById('optimizeConnections'),
     addMatrix: document.getElementById('addMatrix'),
+    cloneMatrix: document.getElementById('cloneMatrix'),
     deleteSelected: document.getElementById('deleteSelected'),
     resetPositions: document.getElementById('resetPositions'),
+    flipHorizontal: document.getElementById('flipHorizontal'),
     exportJSON: document.getElementById('exportJSON'),
     importJSON: document.getElementById('importJSON'),
     fileInput: document.getElementById('fileInput'),
@@ -176,6 +178,11 @@ function draw() {
     UI.optimizeConnections.disabled = selectedNodes.length === 0;
     UI.deleteSelected.disabled = selectedNodes.length === 0;
     UI.resetPositions.disabled = selectedNodes.length === 0;
+    UI.rotate180.disabled = selectedNodes.length === 0;
+    UI.snapToGrid.disabled = selectedNodes.length === 0;
+    UI.flipHorizontal.disabled = selectedNodes.length === 0;
+    UI.cloneMatrix.disabled = selectedNodes.length === 0;
+
     if (selectedNodes.length === 1) {
         UI.labelContainer.style.display = 'flex';
         if (document.activeElement !== UI.nodeLabel) UI.nodeLabel.value = selectedNodes[0].label || '';
@@ -277,7 +284,41 @@ UI.addMatrix.onclick = () => {
     if (r > 0 && c > 0) createMatrix(r, c);
 };
 
+UI.cloneMatrix.onclick = () => {
+    const sel = nodes.find(n => n.selected);
+    if (!sel) return;
+    const mid = sel.matrixId;
+    const nodesToClone = nodes.filter(n => n.matrixId === mid);
+    
+    const newMid = Date.now().toString();
+    const maxX = Math.max(...nodes.map(n => n.x));
+    const minX = Math.min(...nodesToClone.map(n => n.x));
+    const offsetX = maxX - minX + INITIAL_GAP * 2;
+
+    const clones = nodesToClone.map(n => ({
+        ...n,
+        id: n.id.replace(mid, newMid),
+        matrixId: newMid,
+        x: n.x + offsetX,
+        selected: false,
+        rowParentId: n.rowParentId ? n.rowParentId.replace(mid, newMid) : null,
+        colParentId: n.colParentId ? n.colParentId.replace(mid, newMid) : null
+    }));
+
+    nodes = nodes.concat(clones);
+    saveNodes();
+};
+
 UI.deleteSelected.onclick = () => { if (confirm("Delete selected?")) { nodes = nodes.filter(n => !n.selected); saveNodes(); } };
+
+UI.flipHorizontal.onclick = () => {
+    const sel = nodes.filter(n => n.selected);
+    if (sel.length < 2) return;
+    const minX = Math.min(...sel.map(n => n.x)), maxX = Math.max(...sel.map(n => n.x));
+    const midX = (minX + maxX) / 2;
+    sel.forEach(n => { n.x = 2 * midX - n.x; });
+    saveNodes();
+};
 
 UI.optimizeConnections.onclick = () => {
     const affectedMatrices = new Set(nodes.filter(n => n.selected).map(n => n.matrixId));
