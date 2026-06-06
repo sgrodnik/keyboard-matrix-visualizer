@@ -7,7 +7,9 @@ const UI = {
     undoSelection: document.getElementById('undoSelection'),
     rotate180: document.getElementById('rotate180'),
     snapToGrid: document.getElementById('snapToGrid'),
-    resetPositions: document.getElementById('resetPositions')
+    resetPositions: document.getElementById('resetPositions'),
+    labelContainer: document.getElementById('labelContainer'),
+    nodeLabel: document.getElementById('nodeLabel')
 };
 
 const GRID_SIZE = 8;
@@ -120,8 +122,26 @@ function draw() {
         ctx.fillStyle = node.selected ? '#333' : '#fff'; ctx.fill();
         ctx.strokeStyle = '#333'; ctx.stroke();
         ctx.fillStyle = node.selected ? '#fff' : '#333';
-        ctx.font = '10px Arial'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(node.id, node.x, node.y);
+        ctx.font = '10px Arial'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        
+        if (node.label) {
+            ctx.fillText(node.id, node.x, node.y - 7);
+            ctx.fillText(node.label, node.x, node.y + 7);
+        } else {
+            ctx.fillText(node.id, node.x, node.y);
+        }
     });
+
+    // Update label UI
+    const selectedNodes = nodes.filter(n => n.selected);
+    if (selectedNodes.length === 1) {
+        UI.labelContainer.style.display = 'flex';
+        if (document.activeElement !== UI.nodeLabel) {
+            UI.nodeLabel.value = selectedNodes[0].label || '';
+        }
+    } else {
+        UI.labelContainer.style.display = 'none';
+    }
 
     ctx.restore();
 
@@ -246,5 +266,13 @@ UI.snapToGrid.onclick = () => {
     saveNodes();
 };
 UI.resetPositions.onclick = () => { if (confirm('Сбросить позиции?')) resetToGrid(); };
+
+UI.nodeLabel.oninput = () => {
+    const selectedNodes = nodes.filter(n => n.selected);
+    if (selectedNodes.length === 1) {
+        selectedNodes[0].label = UI.nodeLabel.value;
+        saveNodes();
+    }
+};
 
 initNodes(); draw();
