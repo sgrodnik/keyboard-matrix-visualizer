@@ -7,6 +7,7 @@ const UI = {
     helpBtn: document.getElementById('helpBtn'),
     helpModal: document.getElementById('helpModal'),
     closeHelp: document.getElementById('closeHelp'),
+    startDemo: document.getElementById('startDemo'),
     toggleFullscreen: document.getElementById('toggleFullscreen'),
     invertSelection: document.getElementById('invertSelection'),
     undoSelection: document.getElementById('undoSelection'),
@@ -26,6 +27,73 @@ const UI = {
     nodeDisabled: document.getElementById('nodeDisabled')
 };
 
+const DEMO_DATA = [
+  {"id":"R1-C1","r":1,"c":1,"x":-320,"y":192,"label":"Esc","matrixId":"demo"},
+  {"id":"R1-C2","r":1,"c":2,"x":-160,"y":195.2,"label":"2","rowParentId":"R1-C1","matrixId":"demo"},
+  {"id":"R1-C3","r":1,"c":3,"x":0.4,"y":194.8,"label":"4","rowParentId":"R1-C2","matrixId":"demo"},
+  {"id":"R1-C4","r":1,"c":4,"x":159.3,"y":195.1,"label":"6","rowParentId":"R1-C3","matrixId":"demo"},
+  {"id":"R1-C5","r":1,"c":5,"x":319.3,"y":195.1,"label":"8","rowParentId":"R1-C4","matrixId":"demo"},
+  {"id":"R1-C6","r":1,"c":6,"x":479.3,"y":195.1,"label":"0","rowParentId":"R1-C5","matrixId":"demo"},
+  {"id":"R1-C7","r":1,"c":7,"x":639.3,"y":195.1,"label":"F12","rowParentId":"R1-C6","matrixId":"demo"},
+  {"id":"R1-C8","r":1,"c":8,"x":558.4,"y":514.9,"label":"Down","rowParentId":"R1-C7","matrixId":"demo"},
+  {"id":"R2-C1","r":2,"c":1,"x":-320.5,"y":273.3,"label":"Tab","colParentId":"R1-C1","matrixId":"demo"},
+  {"id":"R2-C2","r":2,"c":2,"x":-160,"y":275.2,"rowParentId":"R2-C1","colParentId":"R1-C2","matrixId":"demo"},
+  {"id":"R2-C3","r":2,"c":3,"x":0.4,"y":274.8,"rowParentId":"R2-C2","colParentId":"R1-C3","matrixId":"demo"},
+  {"id":"R2-C4","r":2,"c":4,"x":159.3,"y":275.1,"rowParentId":"R2-C3","colParentId":"R1-C4","matrixId":"demo"},
+  {"id":"R2-C5","r":2,"c":5,"x":319.3,"y":275.1,"rowParentId":"R2-C4","colParentId":"R1-C5","matrixId":"demo"},
+  {"id":"R2-C6","r":2,"c":6,"x":479.3,"y":275.1,"label":"P","rowParentId":"R2-C5","colParentId":"R1-C6","matrixId":"demo"},
+  {"id":"R2-C7","r":2,"c":7,"x":639.3,"y":275.1,"label":"]","rowParentId":"R2-C6","colParentId":"R1-C7","matrixId":"demo"},
+  {"id":"R2-C8","r":2,"c":8,"x":458.2,"y":516.7,"label":"Left","rowParentId":"R2-C6","colParentId":"R1-C8","matrixId":"demo"},
+  {"id":"R3-C1","r":3,"c":1,"x":-320,"y":352,"label":"Caps","colParentId":"R2-C1","matrixId":"demo"},
+  {"id":"R3-C2","r":3,"c":2,"x":-160,"y":355.2,"rowParentId":"R3-C1","colParentId":"R2-C2","matrixId":"demo"},
+  {"id":"R3-C3","r":3,"c":3,"x":0.4,"y":354.8,"rowParentId":"R3-C2","colParentId":"R2-C3","matrixId":"demo"},
+  {"id":"R3-C4","r":3,"c":4,"x":159.3,"y":355.1,"rowParentId":"R3-C3","colParentId":"R2-C4","matrixId":"demo"},
+  {"id":"R3-C5","r":3,"c":5,"x":319.3,"y":355.1,"rowParentId":"R3-C4","colParentId":"R2-C5","matrixId":"demo"},
+  {"id":"R3-C6","r":3,"c":6,"x":479.3,"y":355.1,"label":"Ñ","rowParentId":"R3-C5","colParentId":"R2-C6","matrixId":"demo"},
+  {"id":"R3-C7","r":3,"c":7,"x":639.3,"y":355.1,"label":"}","rowParentId":"R3-C6","colParentId":"R2-C7","matrixId":"demo"},
+  {"id":"R3-C8","r":3,"c":8,"x":155.1,"y":515.1,"label":"Space ","rowParentId":"R3-C4","colParentId":"R2-C8","matrixId":"demo"},
+  {"id":"R4-C1","r":4,"c":1,"x":-320,"y":432,"label":"Shift ","colParentId":"R3-C1","matrixId":"demo"},
+  {"id":"R4-C2","r":4,"c":2,"x":-160,"y":435.2,"label":"Z","rowParentId":"R4-C1","colParentId":"R3-C2","matrixId":"demo"},
+  {"id":"R4-C3","r":4,"c":3,"x":0.4,"y":434.8,"label":"C","rowParentId":"R4-C2","colParentId":"R3-C3","matrixId":"demo"},
+  {"id":"R4-C4","r":4,"c":4,"x":159.3,"y":435.1,"label":"B","rowParentId":"R4-C3","colParentId":"R3-C4","matrixId":"demo"},
+  {"id":"R4-C5","r":4,"c":5,"x":319.3,"y":435.1,"label":"Supr","rowParentId":"R4-C4","colParentId":"R3-C5","matrixId":"demo"},
+  {"id":"R4-C6","r":4,"c":6,"x":479.3,"y":435.1,"label":"AV","rowParentId":"R4-C5","colParentId":"R3-C6","matrixId":"demo"},
+  {"id":"R4-C7","r":4,"c":7,"x":626.9,"y":511.6,"label":"Right ","rowParentId":"R4-C6","colParentId":"R3-C7","matrixId":"demo"},
+  {"id":"R4-C8","r":4,"c":8,"x":-327.7,"y":506.8,"label":"Ctrl","rowParentId":"R4-C1","colParentId":"R5-C8","matrixId":"demo"},
+  {"id":"R5-C1","r":5,"c":1,"x":-240.9,"y":428.4,"label":"<>","colParentId":"R4-C1","matrixId":"demo"},
+  {"id":"R5-C2","r":5,"c":2,"x":-80,"y":432,"label":"X","rowParentId":"R5-C1","colParentId":"R4-C2","matrixId":"demo"},
+  {"id":"R5-C3","r":5,"c":3,"x":80,"y":432,"label":"V","rowParentId":"R5-C2","colParentId":"R4-C3","matrixId":"demo"},
+  {"id":"R5-C4","r":5,"c":4,"x":239.3,"y":426.5,"label":"N","rowParentId":"R5-C3","colParentId":"R4-C4","matrixId":"demo"},
+  {"id":"R5-C5","r":5,"c":5,"x":399.3,"y":426.5,"label":"Fin","rowParentId":"R5-C4","colParentId":"R4-C5","matrixId":"demo"},
+  {"id":"R5-C6","r":5,"c":6,"x":559.3,"y":426.5,"label":"Up","rowParentId":"R5-C5","colParentId":"R4-C6","matrixId":"demo"},
+  {"id":"R5-C7","r":5,"c":7,"x":719.9,"y":513.5,"label":"Fn","rowParentId":"R5-C6","colParentId":"R4-C7","matrixId":"demo"},
+  {"id":"R5-C8","r":5,"c":8,"x":-250.5,"y":508.4,"label":"Win","rowParentId":"R5-C1","colParentId":"R6-C8","matrixId":"demo"},
+  {"id":"R6-C1","r":6,"c":1,"x":-241.2,"y":351.5,"label":"A","colParentId":"R5-C1","matrixId":"demo"},
+  {"id":"R6-C2","r":6,"c":2,"x":-80,"y":352,"rowParentId":"R6-C1","colParentId":"R5-C2","matrixId":"demo"},
+  {"id":"R6-C3","r":6,"c":3,"x":81.8,"y":350.1,"rowParentId":"R6-C2","colParentId":"R5-C3","matrixId":"demo"},
+  {"id":"R6-C4","r":6,"c":4,"x":239.3,"y":346.5,"rowParentId":"R6-C3","colParentId":"R5-C4","matrixId":"demo"},
+  {"id":"R6-C5","r":6,"c":5,"x":399.3,"y":346.5,"rowParentId":"R6-C4","colParentId":"R5-C5","matrixId":"demo"},
+  {"id":"R6-C6","r":6,"c":6,"x":559.3,"y":346.8,"label":"{","rowParentId":"R6-C5","colParentId":"R5-C6","matrixId":"demo"},
+  {"id":"R6-C7","r":6,"c":7,"x":724.5,"y":440.3,"label":"Shift ","rowParentId":"R6-C6","colParentId":"R5-C7","matrixId":"demo"},
+  {"id":"R6-C8","r":6,"c":8,"x":-166.7,"y":517.8,"label":"Alt","rowParentId":"R6-C2","colParentId":"R3-C8","matrixId":"demo"},
+  {"id":"R7-C1","r":7,"c":1,"x":-241.2,"y":271.5,"label":"Q","colParentId":"R6-C1","matrixId":"demo"},
+  {"id":"R7-C2","r":7,"c":2,"x":-80,"y":272,"rowParentId":"R7-C1","colParentId":"R6-C2","matrixId":"demo"},
+  {"id":"R7-C3","r":7,"c":3,"x":80,"y":272,"rowParentId":"R7-C2","colParentId":"R6-C3","matrixId":"demo"},
+  {"id":"R7-C4","r":7,"c":4,"x":239.3,"y":266.5,"rowParentId":"R7-C3","colParentId":"R6-C4","matrixId":"demo"},
+  {"id":"R7-C5","r":7,"c":5,"x":399.3,"y":266.5,"rowParentId":"R7-C4","colParentId":"R6-C5","matrixId":"demo"},
+  {"id":"R7-C6","r":7,"c":6,"x":559.3,"y":266.5,"label":"[","rowParentId":"R7-C5","colParentId":"R6-C6","matrixId":"demo"},
+  {"id":"R7-C7","r":7,"c":7,"x":725.6,"y":273.7,"label":"Enter ","rowParentId":"R7-C6","colParentId":"R6-C7","matrixId":"demo"},
+  {"id":"R7-C8","r":7,"c":8,"x":915.6,"y":166.4,"disabled":true,"rowParentId":"R7-C7","colParentId":"R6-C8","matrixId":"demo"},
+  {"id":"R8-C1","r":8,"c":1,"x":-241.2,"y":191.5,"label":"1","colParentId":"R7-C1","matrixId":"demo"},
+  {"id":"R8-C2","r":8,"c":2,"x":-80,"y":192,"label":"3","rowParentId":"R8-C1","colParentId":"R7-C2","matrixId":"demo"},
+  {"id":"R8-C3","r":8,"c":3,"x":80,"y":192,"label":"5","rowParentId":"R8-C2","colParentId":"R7-C3","matrixId":"demo"},
+  {"id":"R8-C4","r":8,"c":4,"x":239.3,"y":186.5,"label":"7","rowParentId":"R8-C3","colParentId":"R7-C4","matrixId":"demo"},
+  {"id":"R8-C5","r":8,"c":5,"x":399.3,"y":186.5,"label":"9","rowParentId":"R8-C4","colParentId":"R7-C5","matrixId":"demo"},
+  {"id":"R8-C6","r":8,"c":6,"x":559.3,"y":186.5,"label":"F11","rowParentId":"R8-C5","colParentId":"R7-C6","matrixId":"demo"},
+  {"id":"R8-C7","r":8,"c":7,"x":719.3,"y":186.5,"label":"Bsp","rowParentId":"R8-C6","colParentId":"R7-C7","matrixId":"demo"},
+  {"id":"R8-C8","r":8,"c":8,"x":918.0,"y":235.6,"disabled":true,"rowParentId":"R8-C7","colParentId":"R7-C8","matrixId":"demo"}
+];
+
 const NODE_RADIUS = 20;
 const INITIAL_GAP = 80;
 const COLORS = [
@@ -33,6 +101,7 @@ const COLORS = [
     '#BAE1FF', '#D1BAFF', '#FFBAF2', '#A0A0A0'
 ];
 
+const GRID_SIZE = 8;
 let nodes = [];
 let camera = { x: 0, y: 0, scale: 1 };
 let pointers = new Map();
@@ -278,6 +347,72 @@ window.onclick = () => { UI.menuDropdown.classList.remove('show'); };
 
 UI.helpBtn.onclick = () => UI.helpModal.style.display = 'flex';
 UI.closeHelp.onclick = () => UI.helpModal.style.display = 'none';
+
+UI.startDemo.onclick = () => {
+    UI.helpModal.style.display = 'none';
+    nodes = [];
+    camera = { x: window.innerWidth / 2, y: window.innerHeight / 2, scale: 0.8 }; // Сброс камеры для видимости демо
+    
+    const matrixId = "demo";
+    // Центрируем начальную сетку
+    const startX = -(8 * INITIAL_GAP) / 4;
+    const startY = -(8 * INITIAL_GAP) / 4;
+    
+    for (let r = 1; r <= 8; r++) {
+        for (let c = 1; c <= 8; c++) {
+            nodes.push({ 
+                id: `M${matrixId}-R${r}-C${c}`, r, c, 
+                x: startX + (c - 1) * INITIAL_GAP, 
+                y: startY + (r - 1) * INITIAL_GAP, 
+                selected: false, label: '', disabled: false,
+                matrixId: matrixId, rowParentId: null, colParentId: null
+            });
+        }
+    }
+    
+    // Дефолтные связи для анимации
+    for (let r = 1; r <= 8; r++) {
+        const rNodes = nodes.filter(n => n.r === r).sort((a,b) => a.c - b.c);
+        for (let i = 1; i < rNodes.length; i++) rNodes[i].rowParentId = rNodes[i-1].id;
+    }
+    for (let c = 1; c <= 8; c++) {
+        const cNodes = nodes.filter(n => n.c === c).sort((a,b) => a.r - b.r);
+        for (let i = 1; i < cNodes.length; i++) cNodes[i].colParentId = cNodes[i-1].id;
+    }
+
+    const duration = 16000; // 16 seconds
+    const startDelay = 1500; // 1.5s pause at start
+    const startTime = performance.now() + startDelay;
+    const startPos = nodes.map(n => ({ x: n.x, y: n.y }));
+
+    const animate = (time) => {
+        if (time < startTime) {
+            requestAnimationFrame(animate);
+            return;
+        }
+        const elapsed = time - startTime;
+        const progress = Math.min(elapsed / duration, 1);
+        const ease = progress; // Linear movement
+
+        nodes.forEach((node, i) => {
+            const target = DEMO_DATA.find(d => d.id === `R${node.r}-C${node.c}`);
+            if (target) {
+                node.x = startPos[i].x + (target.x - startPos[i].x) * ease;
+                node.y = startPos[i].y + (target.y - startPos[i].y) * ease;
+                if (progress === 1) {
+                    node.label = target.label || '';
+                    node.disabled = !!target.disabled;
+                    node.rowParentId = target.rowParentId ? `Mdemo-${target.rowParentId}` : null;
+                    node.colParentId = target.colParentId ? `Mdemo-${target.colParentId}` : null;
+                }
+            }
+        });
+
+        if (progress < 1) requestAnimationFrame(animate);
+        else saveNodes();
+    };
+    requestAnimationFrame(animate);
+};
 
 UI.addMatrix.onclick = () => {
     const r = parseInt(prompt("Rows?", "8")); const c = parseInt(prompt("Cols?", "8"));
