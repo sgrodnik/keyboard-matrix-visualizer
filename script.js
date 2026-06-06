@@ -2,8 +2,12 @@ const canvas = document.getElementById('canvas');
 const ctx = canvas.getContext('2d');
 
 const UI = {
+    menuBtn: document.getElementById('menuBtn'),
+    menuDropdown: document.getElementById('menuDropdown'),
+    helpBtn: document.getElementById('helpBtn'),
+    helpModal: document.getElementById('helpModal'),
+    closeHelp: document.getElementById('closeHelp'),
     toggleFullscreen: document.getElementById('toggleFullscreen'),
-    resetSelection: document.getElementById('resetSelection'),
     invertSelection: document.getElementById('invertSelection'),
     undoSelection: document.getElementById('undoSelection'),
     rotate180: document.getElementById('rotate180'),
@@ -60,14 +64,11 @@ function createMatrix(rows, cols) {
     const matrixId = Date.now().toString();
     let startX = (window.innerWidth - (cols - 1) * INITIAL_GAP) / 2;
     let startY = (window.innerHeight - (rows - 1) * INITIAL_GAP) / 2;
-    
     if (nodes.length > 0) {
         const maxX = Math.max(...nodes.map(n => n.x));
         const maxY = Math.max(...nodes.map(n => n.y));
-        startX = maxX + INITIAL_GAP * 2;
-        startY = maxY + INITIAL_GAP * 2;
+        startX = maxX + INITIAL_GAP * 2; startY = maxY + INITIAL_GAP * 2;
     }
-
     const newNodes = [];
     for (let r = 1; r <= rows; r++) {
         for (let c = 1; c <= cols; c++) {
@@ -80,7 +81,6 @@ function createMatrix(rows, cols) {
             });
         }
     }
-
     for (let r = 1; r <= rows; r++) {
         const rNodes = newNodes.filter(n => n.r === r).sort((a,b) => a.c - b.c);
         for (let i = 1; i < rNodes.length; i++) rNodes[i].rowParentId = rNodes[i-1].id;
@@ -175,6 +175,7 @@ function draw() {
     const selectedNodes = nodes.filter(n => n.selected);
     UI.optimizeConnections.disabled = selectedNodes.length === 0;
     UI.deleteSelected.disabled = selectedNodes.length === 0;
+    UI.resetPositions.disabled = selectedNodes.length === 0;
     if (selectedNodes.length === 1) {
         UI.labelContainer.style.display = 'flex';
         if (document.activeElement !== UI.nodeLabel) UI.nodeLabel.value = selectedNodes[0].label || '';
@@ -193,6 +194,7 @@ function draw() {
     requestAnimationFrame(draw);
 }
 
+// Event Listeners
 canvas.addEventListener('pointerdown', e => {
     pointers.set(e.pointerId, e);
     const worldPos = toWorld(e.clientX, e.clientY);
@@ -263,12 +265,19 @@ canvas.addEventListener('pointerup', e => {
     pointers.delete(e.pointerId); isDraggingNodes = false; isSelectionBox = false; tapTarget = null;
 });
 
+// UI Handlers
+UI.menuBtn.onclick = (e) => { e.stopPropagation(); UI.menuDropdown.classList.toggle('show'); };
+window.onclick = () => { UI.menuDropdown.classList.remove('show'); };
+
+UI.helpBtn.onclick = () => UI.helpModal.style.display = 'flex';
+UI.closeHelp.onclick = () => UI.helpModal.style.display = 'none';
+
 UI.addMatrix.onclick = () => {
-    const r = parseInt(prompt("Рядов?", "8")); const c = parseInt(prompt("Столбцов?", "8"));
+    const r = parseInt(prompt("Rows?", "8")); const c = parseInt(prompt("Cols?", "8"));
     if (r > 0 && c > 0) createMatrix(r, c);
 };
 
-UI.deleteSelected.onclick = () => { if (confirm("Удалить?")) { nodes = nodes.filter(n => !n.selected); saveNodes(); } };
+UI.deleteSelected.onclick = () => { if (confirm("Delete selected?")) { nodes = nodes.filter(n => !n.selected); saveNodes(); } };
 
 UI.optimizeConnections.onclick = () => {
     const affectedMatrices = new Set(nodes.filter(n => n.selected).map(n => n.matrixId));
@@ -293,13 +302,19 @@ UI.optimizeConnections.onclick = () => {
     saveNodes();
 };
 
+UI.resetPositions.onclick = () => {
+    const sel = nodes.filter(n => n.selected); if (sel.length === 0) return;
+    const minX = Math.min(...sel.map(n => n.x)), minY = Math.min(...sel.map(n => n.y));
+    const startR = Math.min(...sel.map(n => n.r)), startC = Math.min(...sel.map(n => n.c));
+    sel.forEach(n => { n.x = minX + (n.c - startC) * INITIAL_GAP; n.y = minY + (n.r - startR) * INITIAL_GAP; });
+    saveNodes();
+};
+
 UI.toggleFullscreen.onclick = () => {
     if (!document.fullscreenElement) document.documentElement.requestFullscreen();
     else document.exitFullscreen();
 };
-document.addEventListener('fullscreenchange', () => { UI.toggleFullscreen.textContent = document.fullscreenElement ? 'Выход' : 'Экран'; });
 
-UI.resetSelection.onclick = () => { saveSelectionState(); nodes.forEach(n => n.selected = false); saveNodes(); };
 UI.invertSelection.onclick = () => { saveSelectionState(); nodes.forEach(n => n.selected = !n.selected); saveNodes(); };
 UI.undoSelection.onclick = () => { if (selectionHistory.length > 0) { const s = selectionHistory.pop(); nodes.forEach((n, i) => n.selected = s[i]); if (!selectionHistory.length) UI.undoSelection.disabled = true; saveNodes(); } };
 UI.rotate180.onclick = () => {
@@ -314,7 +329,6 @@ UI.snapToGrid.onclick = () => {
     nodes.forEach(n => { if (n.selected) { n.x = Math.round(n.x / s) * s; n.y = Math.round(n.y / s) * s; } });
     saveNodes();
 };
-UI.resetPositions.onclick = () => { if (confirm('Сбросить ВСЁ?')) { nodes = []; createMatrix(8, 8); } };
 UI.exportJSON.onclick = () => {
     const d = JSON.stringify(nodes, null, 2); const b = new Blob([d], { type: 'application/json' });
     const u = URL.createObjectURL(b); const a = document.createElement('a'); a.href = u; a.download = `kb.json`; a.click();
