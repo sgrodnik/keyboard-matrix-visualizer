@@ -9,7 +9,8 @@ const UI = {
     snapToGrid: document.getElementById('snapToGrid'),
     resetPositions: document.getElementById('resetPositions'),
     labelContainer: document.getElementById('labelContainer'),
-    nodeLabel: document.getElementById('nodeLabel')
+    nodeLabel: document.getElementById('nodeLabel'),
+    nodeDisabled: document.getElementById('nodeDisabled')
 };
 
 const GRID_SIZE = 8;
@@ -107,20 +108,23 @@ function draw() {
 
     ctx.lineWidth = 2;
     for (let r = 1; r <= GRID_SIZE; r++) {
-        const rowNodes = nodes.filter(n => n.r === r).sort((a, b) => a.c - b.c);
+        const rowNodes = nodes.filter(n => n.r === r && !n.disabled).sort((a, b) => a.c - b.c);
         ctx.strokeStyle = COLORS[r - 1];
         for (let i = 0; i < rowNodes.length - 1; i++) drawSegment(rowNodes[i], rowNodes[i + 1], false);
     }
     for (let c = 1; c <= GRID_SIZE; c++) {
-        const colNodesSorted = nodes.filter(n => n.c === c).sort((a, b) => a.r - b.r);
+        const colNodesSorted = nodes.filter(n => n.c === c && !n.disabled).sort((a, b) => a.r - b.r);
         ctx.strokeStyle = COLORS[c - 1];
         for (let i = 0; i < colNodesSorted.length - 1; i++) drawSegment(colNodesSorted[i], colNodesSorted[i + 1], true);
     }
 
     nodes.forEach(node => {
         ctx.setLineDash([]); ctx.beginPath(); ctx.arc(node.x, node.y, NODE_RADIUS, 0, Math.PI * 2);
+        
+        ctx.globalAlpha = node.disabled ? 0.2 : 1.0;
         ctx.fillStyle = node.selected ? '#333' : '#fff'; ctx.fill();
         ctx.strokeStyle = '#333'; ctx.stroke();
+        
         ctx.fillStyle = node.selected ? '#fff' : '#333';
         ctx.font = '10px Arial'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
         
@@ -130,6 +134,7 @@ function draw() {
         } else {
             ctx.fillText(node.id, node.x, node.y);
         }
+        ctx.globalAlpha = 1.0;
     });
 
     // Update label UI
@@ -139,6 +144,7 @@ function draw() {
         if (document.activeElement !== UI.nodeLabel) {
             UI.nodeLabel.value = selectedNodes[0].label || '';
         }
+        UI.nodeDisabled.checked = !!selectedNodes[0].disabled;
     } else {
         UI.labelContainer.style.display = 'none';
     }
@@ -271,6 +277,14 @@ UI.nodeLabel.oninput = () => {
     const selectedNodes = nodes.filter(n => n.selected);
     if (selectedNodes.length === 1) {
         selectedNodes[0].label = UI.nodeLabel.value;
+        saveNodes();
+    }
+};
+
+UI.nodeDisabled.onchange = () => {
+    const selectedNodes = nodes.filter(n => n.selected);
+    if (selectedNodes.length === 1) {
+        selectedNodes[0].disabled = UI.nodeDisabled.checked;
         saveNodes();
     }
 };

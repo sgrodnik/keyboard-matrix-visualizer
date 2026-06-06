@@ -20,9 +20,15 @@
         <button id="snapToGrid">Выровнять по сетке</button>
     </div>
 
-    <div class="ui-panel bottom-left" id="labelContainer" style="display: none; pointer-events: auto;">
-        <span style="font-size: 12px; color: #666;">Метка:</span>
-        <input type="text" id="nodeLabel" style="width: 80px; font-size: 12px; border: 1px solid #ccc; border-radius: 3px; padding: 2px 5px;">
+    <div class="ui-panel bottom-left" id="labelContainer" style="display: none; pointer-events: auto; gap: 15px;">
+        <div style="display: flex; align-items: center; gap: 5px;">
+            <span style="font-size: 12px; color: #666;">Метка:</span>
+            <input type="text" id="nodeLabel" style="width: 60px; font-size: 12px; border: 1px solid #ccc; border-radius: 3px; padding: 2px 5px;">
+        </div>
+        <label style="display: flex; align-items: center; gap: 5px; cursor: pointer;">
+            <input type="checkbox" id="nodeDisabled">
+            <span style="font-size: 12px; color: #666;">Отключить</span>
+        </label>
     </div>
 
     <div class="ui-panel bottom-right">
