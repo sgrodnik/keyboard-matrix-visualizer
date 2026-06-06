@@ -2,12 +2,15 @@ const canvas = document.getElementById('canvas');
 const ctx = canvas.getContext('2d');
 
 const UI = {
+    toggleFullscreen: document.getElementById('toggleFullscreen'),
     resetSelection: document.getElementById('resetSelection'),
     invertSelection: document.getElementById('invertSelection'),
     undoSelection: document.getElementById('undoSelection'),
     rotate180: document.getElementById('rotate180'),
     snapToGrid: document.getElementById('snapToGrid'),
     optimizeConnections: document.getElementById('optimizeConnections'),
+    addMatrix: document.getElementById('addMatrix'),
+    deleteSelected: document.getElementById('deleteSelected'),
     resetPositions: document.getElementById('resetPositions'),
     exportJSON: document.getElementById('exportJSON'),
     importJSON: document.getElementById('importJSON'),
@@ -17,7 +20,6 @@ const UI = {
     nodeDisabled: document.getElementById('nodeDisabled')
 };
 
-const GRID_SIZE = 8;
 const NODE_RADIUS = 20;
 const INITIAL_GAP = 80;
 const COLORS = [
@@ -31,143 +33,110 @@ let pointers = new Map();
 let lastTouchDistance = 0;
 let isDraggingNodes = false;
 let isSelectionBox = false;
-let selectionStart = { x: 0, y: 0 };
-let selectionEnd = { x: 0, y: 0 };
+let selectionStart = { x: 0, y: 0 }, selectionEnd = { x: 0, y: 0 };
 let dragStartX = 0, dragStartY = 0;
 let initialNodesState = [];
 let selectionHistory = [];
 let hasMoved = false;
-let tapTarget = null;
-let tapTargetWasSelected = false;
-let isSingleDragMode = false;
+let tapTarget = null, tapTargetWasSelected = false, isSingleDragMode = false;
 
 function initNodes() {
     const saved = localStorage.getItem('keyboard_matrix_nodes');
     if (saved) {
         try { 
             nodes = JSON.parse(saved); 
-            // Проверяем, есть ли свойства родителей хотя бы у кого-то
-            const needsDefaults = nodes.length > 0 && !nodes.some(n => n.rowParentId !== undefined || n.colParentId !== undefined);
-            if (needsDefaults) {
-                applyDefaultConnections();
+            if (nodes.length > 0 && nodes[0].matrixId === undefined) {
+                const mid = Date.now().toString();
+                nodes.forEach(n => n.matrixId = mid);
                 saveNodes();
             }
             return; 
         } catch(e) {}
     }
-    resetToGrid();
+    createMatrix(8, 8);
 }
 
-function applyDefaultConnections() {
-    nodes.forEach(n => { n.rowParentId = null; n.colParentId = null; });
-    for (let r = 1; r <= GRID_SIZE; r++) {
-        const rowNodes = nodes.filter(n => n.r === r).sort((a, b) => {
-            const numA = parseInt(a.id.split('-C')[1]);
-            const numB = parseInt(b.id.split('-C')[1]);
-            return numA - numB;
-        });
-        for (let i = 1; i < rowNodes.length; i++) {
-            rowNodes[i].rowParentId = rowNodes[i-1].id;
-        }
+function createMatrix(rows, cols) {
+    const matrixId = Date.now().toString();
+    let startX = (window.innerWidth - (cols - 1) * INITIAL_GAP) / 2;
+    let startY = (window.innerHeight - (rows - 1) * INITIAL_GAP) / 2;
+    
+    if (nodes.length > 0) {
+        const maxX = Math.max(...nodes.map(n => n.x));
+        const maxY = Math.max(...nodes.map(n => n.y));
+        startX = maxX + INITIAL_GAP * 2;
+        startY = maxY + INITIAL_GAP * 2;
     }
-    for (let c = 1; c <= GRID_SIZE; c++) {
-        const colNodes = nodes.filter(n => n.c === c).sort((a, b) => {
-            const numA = parseInt(a.id.split('R')[1]);
-            const numB = parseInt(b.id.split('R')[1]);
-            return numA - numB;
-        });
-        for (let i = 1; i < colNodes.length; i++) {
-            colNodes[i].colParentId = colNodes[i-1].id;
-        }
-    }
-}
 
-function resetToGrid() {
-    nodes = [];
-    const startX = (window.innerWidth - (GRID_SIZE - 1) * INITIAL_GAP) / 2;
-    const startY = (window.innerHeight - (GRID_SIZE - 1) * INITIAL_GAP) / 2;
-    for (let r = 1; r <= GRID_SIZE; r++) {
-        for (let c = 1; c <= GRID_SIZE; c++) {
-            nodes.push({ 
-                id: `R${r}-C${c}`, r, c, 
+    const newNodes = [];
+    for (let r = 1; r <= rows; r++) {
+        for (let c = 1; c <= cols; c++) {
+            newNodes.push({ 
+                id: `M${matrixId}-R${r}-C${c}`, r, c, 
                 x: startX + (c - 1) * INITIAL_GAP, 
                 y: startY + (r - 1) * INITIAL_GAP, 
-                selected: false,
-                label: '',
-                disabled: false,
-                rowParentId: null,
-                colParentId: null
+                selected: false, label: '', disabled: false,
+                matrixId: matrixId, rowParentId: null, colParentId: null
             });
         }
     }
-    applyDefaultConnections();
+
+    for (let r = 1; r <= rows; r++) {
+        const rNodes = newNodes.filter(n => n.r === r).sort((a,b) => a.c - b.c);
+        for (let i = 1; i < rNodes.length; i++) rNodes[i].rowParentId = rNodes[i-1].id;
+    }
+    for (let c = 1; c <= cols; c++) {
+        const cNodes = newNodes.filter(n => n.c === c).sort((a,b) => a.r - b.r);
+        for (let i = 1; i < cNodes.length; i++) cNodes[i].colParentId = cNodes[i-1].id;
+    }
+    nodes = nodes.concat(newNodes);
     saveNodes();
 }
 
-function saveNodes() {
-    localStorage.setItem('keyboard_matrix_nodes', JSON.stringify(nodes));
+function saveNodes() { localStorage.setItem('keyboard_matrix_nodes', JSON.stringify(nodes)); }
+
+function isNodeConnectedToRoot(node) {
+    if (node.disabled) return true;
+    const mNodes = nodes.filter(n => n.matrixId === node.matrixId && !n.disabled);
+    const checkPath = (parentKey, sortFn) => {
+        let curr = node, visited = new Set();
+        const lineNodes = mNodes.filter(n => n[parentKey === 'rowParentId' ? 'r' : 'c'] === node[parentKey === 'rowParentId' ? 'r' : 'c']);
+        if (lineNodes.length === 0) return true;
+        const root = [...lineNodes].sort(sortFn)[0];
+        while (curr && !visited.has(curr.id)) {
+            visited.add(curr.id);
+            if (curr.id === root.id) return true;
+            curr = nodes.find(n => n.id === curr[parentKey]);
+        }
+        return false;
+    };
+    return checkPath('rowParentId', (a,b) => a.c - b.c) && checkPath('colParentId', (a,b) => a.r - b.r);
 }
 
 function saveSelectionState() {
-    const state = nodes.map(n => n.selected);
-    selectionHistory.push(state);
+    selectionHistory.push(nodes.map(n => n.selected));
     if (selectionHistory.length > 20) selectionHistory.shift();
     UI.undoSelection.disabled = false;
 }
 
-function isNodeConnectedToRoot(node) {
-    if (node.disabled) return true;
-    
-    // Проверка ряда
-    let hasRowPath = false;
-    let curr = node;
-    let visited = new Set();
-    while (curr && !visited.has(curr.id)) {
-        visited.add(curr.id);
-        const rowNodes = nodes.filter(n => n.r === node.r && !n.disabled);
-        const root = rowNodes.sort((a, b) => parseInt(a.id.split('-C')[1]) - parseInt(b.id.split('-C')[1]))[0];
-        if (curr === root) { hasRowPath = true; break; }
-        curr = nodes.find(n => n.id === curr.rowParentId);
-    }
-
-    // Проверка столбца
-    let hasColPath = false;
-    curr = node;
-    visited = new Set();
-    while (curr && !visited.has(curr.id)) {
-        visited.add(curr.id);
-        const colNodes = nodes.filter(n => n.c === node.c && !n.disabled);
-        const root = colNodes.sort((a, b) => parseInt(a.id.split('R')[1]) - parseInt(b.id.split('R')[1]))[0];
-        if (curr === root) { hasColPath = true; break; }
-        curr = nodes.find(n => n.id === curr.colParentId);
-    }
-
-    return hasRowPath && hasColPath;
-}
-
-function toWorld(x, y) {
-    return { x: (x - camera.x) / camera.scale, y: (y - camera.y) / camera.scale };
-}
+function toWorld(x, y) { return { x: (x - camera.x) / camera.scale, y: (y - camera.y) / camera.scale }; }
 
 function draw() {
-    canvas.width = window.innerWidth;
-    canvas.height = window.innerHeight;
+    canvas.width = window.innerWidth; canvas.height = window.innerHeight;
     ctx.clearRect(0, 0, canvas.width, canvas.height);
-    ctx.save();
-    ctx.translate(camera.x, camera.y);
-    ctx.scale(camera.scale, camera.scale);
+    ctx.save(); ctx.translate(camera.x, camera.y); ctx.scale(camera.scale, camera.scale);
 
-    const drawSegment = (p1, p2, isDashed) => {
+    const drawSegment = (p1, p2, isDashed, r_or_c_idx) => {
         if (!p1 || !p2 || p1.disabled || p2.disabled) return;
-        const midX = (p1.x + p2.x) / 2;
-        const midY = (p1.y + p2.y) / 2;
+        const midX = (p1.x + p2.x) / 2, midY = (p1.y + p2.y) / 2;
         let intruder = null, minDist = NODE_RADIUS * 1.8;
         for (const node of nodes) {
             if (node === p1 || node === p2) continue;
-            const dist = Math.hypot(node.x - midX, node.y - midY);
-            if (dist < minDist) { minDist = dist; intruder = node; }
+            const d = Math.hypot(node.x - midX, node.y - midY);
+            if (d < minDist) { minDist = d; intruder = node; }
         }
         ctx.beginPath();
+        ctx.strokeStyle = COLORS[(r_or_c_idx - 1) % COLORS.length];
         if (isDashed) ctx.setLineDash([8, 4]); else ctx.setLineDash([]);
         if (intruder) {
             const dx = p2.x - p1.x, dy = p2.y - p1.y, len = Math.hypot(dx, dy);
@@ -176,76 +145,41 @@ function draw() {
             if (dot > 0) { nx = -nx; ny = -ny; }
             const intensity = Math.max(0, (NODE_RADIUS * 1.8) - minDist);
             const offset = NODE_RADIUS * 0.4 + intensity * 1.1;
-            ctx.moveTo(p1.x, p1.y);
-            ctx.quadraticCurveTo(midX + nx * offset, midY + ny * offset, p2.x, p2.y);
-        } else {
-            ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y);
-        }
+            ctx.moveTo(p1.x, p1.y); ctx.quadraticCurveTo(midX + nx * offset, midY + ny * offset, p2.x, p2.y);
+        } else { ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); }
         ctx.stroke();
     };
 
     ctx.lineWidth = 2;
-    // Рисуем связи по родителю
     nodes.forEach(node => {
         if (node.disabled) return;
-        if (node.rowParentId) {
-            const parent = nodes.find(n => n.id === node.rowParentId);
-            ctx.strokeStyle = COLORS[node.r - 1];
-            drawSegment(node, parent, false);
-        }
-        if (node.colParentId) {
-            const parent = nodes.find(n => n.id === node.colParentId);
-            ctx.strokeStyle = COLORS[node.c - 1];
-            drawSegment(node, parent, true);
-        }
+        if (node.rowParentId) drawSegment(node, nodes.find(n => n.id === node.rowParentId), false, node.r);
+        if (node.colParentId) drawSegment(node, nodes.find(n => n.id === node.colParentId), true, node.c);
     });
 
-        nodes.forEach(node => {
-
-            ctx.setLineDash([]); ctx.beginPath(); ctx.arc(node.x, node.y, NODE_RADIUS, 0, Math.PI * 2);
-
-            
-
-            ctx.globalAlpha = node.disabled ? 0.2 : 1.0;
-
-            ctx.fillStyle = node.selected ? '#333' : '#fff'; ctx.fill();
-
-            
-
-            // Проверка на разрыв (сиротство)
-
-            const isOrphan = !node.disabled && !isNodeConnectedToRoot(node);
-
-            ctx.strokeStyle = isOrphan ? '#ff0000' : '#333';
-
-            ctx.lineWidth = isOrphan ? 3 : 1;
-
-            ctx.stroke();
-
-            
-
-            ctx.lineWidth = 1; // reset
-
-            ctx.fillStyle = node.selected ? '#fff' : '#333';
-
-            ctx.font = '10px Arial'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-        if (node.label) {
-            ctx.fillText(node.id, node.x, node.y - 7);
-            ctx.fillText(node.label, node.x, node.y + 7);
-        } else {
-            ctx.fillText(node.id, node.x, node.y);
-        }
+    nodes.forEach(node => {
+        ctx.setLineDash([]); ctx.beginPath(); ctx.arc(node.x, node.y, NODE_RADIUS, 0, Math.PI * 2);
+        ctx.globalAlpha = node.disabled ? 0.2 : 1.0;
+        ctx.fillStyle = node.selected ? '#333' : '#fff'; ctx.fill();
+        const isOrphan = !node.disabled && !isNodeConnectedToRoot(node);
+        ctx.strokeStyle = isOrphan ? '#ff0000' : '#333';
+        ctx.lineWidth = isOrphan ? 3 : 1; ctx.stroke(); ctx.lineWidth = 1;
+        ctx.fillStyle = node.selected ? '#fff' : '#333';
+        ctx.font = '10px Arial'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        const displayId = node.id.includes('-') ? node.id.split('-').slice(1).join('-') : node.id;
+        if (node.label) { ctx.fillText(displayId, node.x, node.y - 7); ctx.fillText(node.label, node.x, node.y + 7); }
+        else { ctx.fillText(displayId, node.x, node.y); }
         ctx.globalAlpha = 1.0;
     });
 
     const selectedNodes = nodes.filter(n => n.selected);
     UI.optimizeConnections.disabled = selectedNodes.length === 0;
-    
+    UI.deleteSelected.disabled = selectedNodes.length === 0;
     if (selectedNodes.length === 1) {
         UI.labelContainer.style.display = 'flex';
         if (document.activeElement !== UI.nodeLabel) UI.nodeLabel.value = selectedNodes[0].label || '';
         UI.nodeDisabled.checked = !!selectedNodes[0].disabled;
-    } else { UI.labelContainer.style.display = 'none'; }
+    } else UI.labelContainer.style.display = 'none';
 
     ctx.restore();
     if (isSelectionBox) {
@@ -268,13 +202,10 @@ canvas.addEventListener('pointerdown', e => {
         if (tapTarget) {
             isDraggingNodes = true; dragStartX = worldPos.x; dragStartY = worldPos.y;
             tapTargetWasSelected = tapTarget.selected;
-            const anySelected = nodes.some(n => n.selected);
-            if (!anySelected && !tapTargetWasSelected) { isSingleDragMode = true; tapTarget.selected = true; }
+            if (!nodes.some(n => n.selected) && !tapTargetWasSelected) { isSingleDragMode = true; tapTarget.selected = true; }
             else { isSingleDragMode = false; if (!tapTarget.selected) tapTarget.selected = true; }
             initialNodesState = nodes.map(n => ({ x: n.x, y: n.y, selected: n.selected }));
-        } else {
-            isSelectionBox = true; selectionStart = { x: e.clientX, y: e.clientY }; selectionEnd = { x: e.clientX, y: e.clientY };
-        }
+        } else { isSelectionBox = true; selectionStart = { x: e.clientX, y: e.clientY }; selectionEnd = { x: e.clientX, y: e.clientY }; }
     } else if (pointers.size === 2) {
         isDraggingNodes = false; isSelectionBox = false;
         const pts = Array.from(pointers.values());
@@ -302,12 +233,9 @@ canvas.addEventListener('pointermove', e => {
         const currentDist = Math.hypot(pts[0].clientX - pts[1].clientX, pts[0].clientY - pts[1].clientY);
         const zoomFactor = currentDist / lastTouchDistance;
         const midX = (pts[0].clientX + pts[1].clientX) / 2, midY = (pts[0].clientY + pts[1].clientY) / 2;
-        const worldBefore = toWorld(midX, midY);
-        camera.scale *= zoomFactor;
-        const worldAfter = toWorld(midX, midY);
+        const worldBefore = toWorld(midX, midY); camera.scale *= zoomFactor; const worldAfter = toWorld(midX, midY);
         camera.x += (worldAfter.x - worldBefore.x) * camera.scale; camera.y += (worldAfter.y - worldBefore.y) * camera.scale;
-        camera.x += dx_screen; camera.y += dy_screen;
-        lastTouchDistance = currentDist;
+        camera.x += dx_screen; camera.y += dy_screen; lastTouchDistance = currentDist;
     }
 });
 
@@ -332,13 +260,48 @@ canvas.addEventListener('pointerup', e => {
             saveNodes();
         }
     }
-    pointers.delete(e.pointerId);
-    isDraggingNodes = false; isSelectionBox = false; tapTarget = null;
+    pointers.delete(e.pointerId); isDraggingNodes = false; isSelectionBox = false; tapTarget = null;
 });
+
+UI.addMatrix.onclick = () => {
+    const r = parseInt(prompt("Рядов?", "8")); const c = parseInt(prompt("Столбцов?", "8"));
+    if (r > 0 && c > 0) createMatrix(r, c);
+};
+
+UI.deleteSelected.onclick = () => { if (confirm("Удалить?")) { nodes = nodes.filter(n => !n.selected); saveNodes(); } };
+
+UI.optimizeConnections.onclick = () => {
+    const affectedMatrices = new Set(nodes.filter(n => n.selected).map(n => n.matrixId));
+    affectedMatrices.forEach(mid => {
+        const mNodes = nodes.filter(n => n.matrixId === mid && !n.disabled);
+        const rows = new Set(nodes.filter(n => n.selected && n.matrixId === mid).map(n => n.r));
+        const cols = new Set(nodes.filter(n => n.selected && n.matrixId === mid).map(n => n.c));
+        const optimize = (lineNodes, key) => {
+            if (lineNodes.length < 2) return;
+            const root = [...lineNodes].sort((a,b) => parseInt(a.id.match(/R(\d+)/)[1]) - parseInt(b.id.match(/R(\d+)/)[1]) || parseInt(a.id.match(/C(\d+)/)[1]) - parseInt(b.id.match(/C(\d+)/)[1]))[0];
+            let conn = [root], unconn = lineNodes.filter(n => n !== root);
+            lineNodes.forEach(n => { if (n !== root) n[key] = null; });
+            while (unconn.length > 0) {
+                let bestD = Infinity, bestUIdx = -1, bestP = null;
+                unconn.forEach((u, uI) => { conn.forEach(c => { const d = Math.hypot(u.x - c.x, u.y - c.y); if (d < bestD) { bestD = d; bestUIdx = uI; bestP = c; } }); });
+                if (bestUIdx !== -1) { const child = unconn[bestUIdx]; child[key] = bestP.id; conn.push(child); unconn.splice(bestUIdx, 1); } else break;
+            }
+        };
+        rows.forEach(r => optimize(mNodes.filter(n => n.r === r), 'rowParentId'));
+        cols.forEach(c => optimize(mNodes.filter(n => n.c === c), 'colParentId'));
+    });
+    saveNodes();
+};
+
+UI.toggleFullscreen.onclick = () => {
+    if (!document.fullscreenElement) document.documentElement.requestFullscreen();
+    else document.exitFullscreen();
+};
+document.addEventListener('fullscreenchange', () => { UI.toggleFullscreen.textContent = document.fullscreenElement ? 'Выход' : 'Экран'; });
 
 UI.resetSelection.onclick = () => { saveSelectionState(); nodes.forEach(n => n.selected = false); saveNodes(); };
 UI.invertSelection.onclick = () => { saveSelectionState(); nodes.forEach(n => n.selected = !n.selected); saveNodes(); };
-UI.undoSelection.onclick = () => { if (selectionHistory.length > 0) { const state = selectionHistory.pop(); nodes.forEach((n, i) => n.selected = state[i]); if (selectionHistory.length === 0) UI.undoSelection.disabled = true; saveNodes(); } };
+UI.undoSelection.onclick = () => { if (selectionHistory.length > 0) { const s = selectionHistory.pop(); nodes.forEach((n, i) => n.selected = s[i]); if (!selectionHistory.length) UI.undoSelection.disabled = true; saveNodes(); } };
 UI.rotate180.onclick = () => {
     const sel = nodes.filter(n => n.selected); if (sel.length < 2) return;
     let sx = 0, sy = 0; sel.forEach(n => { sx += n.x; sy += n.y; });
@@ -347,86 +310,22 @@ UI.rotate180.onclick = () => {
     saveNodes();
 };
 UI.snapToGrid.onclick = () => {
-    const step = INITIAL_GAP / 5;
-    nodes.forEach(n => { if (n.selected) { n.x = Math.round(n.x / step) * step; n.y = Math.round(n.y / step) * step; } });
+    const s = INITIAL_GAP / 5;
+    nodes.forEach(n => { if (n.selected) { n.x = Math.round(n.x / s) * s; n.y = Math.round(n.y / s) * s; } });
     saveNodes();
 };
-
-UI.optimizeConnections.onclick = () => {
-    // Безопасная оптимизация: строим дерево от корня
-    const optimizeLine = (lineNodes, parentKey) => {
-        if (lineNodes.length < 2) return;
-        // Сортируем по "паспорту", чтобы найти корень (R1 или C1)
-        const root = [...lineNodes].sort((a, b) => {
-            const valA = parseInt(a.id.match(/\d+/)[0]);
-            const valB = parseInt(b.id.match(/\d+/)[0]);
-            return valA - valB;
-        })[0];
-
-        let connected = [root];
-        let unconnected = lineNodes.filter(n => n !== root);
-        
-        // Сбрасываем текущие связи для этой линии у ВСЕХ узлов (чтобы перестроить чисто)
-        lineNodes.forEach(n => { if (n !== root) n[parentKey] = null; });
-
-        while (unconnected.length > 0) {
-            let bestDist = Infinity;
-            let bestChildIdx = -1;
-            let bestParent = null;
-
-            unconnected.forEach((u, uIdx) => {
-                connected.forEach(c => {
-                    const d = Math.hypot(u.x - c.x, u.y - c.y);
-                    if (d < bestDist) {
-                        bestDist = d;
-                        bestChildIdx = uIdx;
-                        bestParent = c;
-                    }
-                });
-            });
-
-            if (bestChildIdx !== -1) {
-                const child = unconnected[bestChildIdx];
-                child[parentKey] = bestParent.id;
-                connected.push(child);
-                unconnected.splice(bestChildIdx, 1);
-            } else break;
-        }
-    };
-
-    // Оптимизируем только те линии, где есть выделенные узлы
-    const affectedRows = new Set(nodes.filter(n => n.selected).map(n => n.r));
-    const affectedCols = new Set(nodes.filter(n => n.selected).map(n => n.c));
-
-    affectedRows.forEach(r => optimizeLine(nodes.filter(n => n.r === r && !n.disabled), 'rowParentId'));
-    affectedCols.forEach(c => optimizeLine(nodes.filter(n => n.c === c && !n.disabled), 'colParentId'));
-    
-    saveNodes();
-};
-
-UI.resetPositions.onclick = () => { if (confirm('Сбросить позиции?')) resetToGrid(); };
+UI.resetPositions.onclick = () => { if (confirm('Сбросить ВСЁ?')) { nodes = []; createMatrix(8, 8); } };
 UI.exportJSON.onclick = () => {
-    const data = JSON.stringify(nodes, null, 2);
-    const blob = new Blob([data], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a'); a.href = url; a.download = `keyboard_matrix_${new Date().toISOString().slice(0,10)}.json`; a.click(); URL.revokeObjectURL(url);
+    const d = JSON.stringify(nodes, null, 2); const b = new Blob([d], { type: 'application/json' });
+    const u = URL.createObjectURL(b); const a = document.createElement('a'); a.href = u; a.download = `kb.json`; a.click();
 };
 UI.importJSON.onclick = () => UI.fileInput.click();
 UI.fileInput.onchange = (e) => {
-    const file = e.target.files[0]; if (!file) return;
-    const reader = new FileReader();
-    reader.onload = (e) => {
-        try { const data = JSON.parse(e.target.result); if (Array.isArray(data)) { nodes = data; saveNodes(); alert('Данные импортированы!'); } } catch(err) { alert('Ошибка чтения'); }
-    };
-    reader.readAsText(file);
+    const f = e.target.files[0]; if (!f) return;
+    const r = new FileReader(); r.onload = (e) => { try { const d = JSON.parse(e.target.result); nodes = d; saveNodes(); location.reload(); } catch(err) { alert('Err'); } };
+    r.readAsText(f);
 };
-UI.nodeLabel.oninput = () => {
-    const sel = nodes.filter(n => n.selected);
-    if (sel.length === 1) { sel[0].label = UI.nodeLabel.value; saveNodes(); }
-};
-UI.nodeDisabled.onchange = () => {
-    const sel = nodes.filter(n => n.selected);
-    if (sel.length === 1) { sel[0].disabled = UI.nodeDisabled.checked; saveNodes(); }
-};
+UI.nodeLabel.oninput = () => { const sel = nodes.filter(n => n.selected); if (sel.length === 1) { sel[0].label = UI.nodeLabel.value; saveNodes(); } };
+UI.nodeDisabled.onchange = () => { const sel = nodes.filter(n => n.selected); if (sel.length === 1) { sel[0].disabled = UI.nodeDisabled.checked; saveNodes(); } };
 
 initNodes(); draw();

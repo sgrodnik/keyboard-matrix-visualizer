@@ -10,6 +10,7 @@
     <canvas id="canvas"></canvas>
     
     <div class="ui-panel top-left">
+        <button id="toggleFullscreen">На весь экран</button>
         <button id="resetSelection">Сбросить всё</button>
         <button id="invertSelection">Инверсия</button>
         <button id="undoSelection" disabled>Вернуть выделение</button>
@@ -19,6 +20,7 @@
         <button id="rotate180">Развернуть 180°</button>
         <button id="snapToGrid">Выровнять по сетке</button>
         <button id="optimizeConnections">Оптимизировать связи</button>
+        <button id="addMatrix" style="background: #e7f3ff; border-color: #7bb6f2;">+ Матрица</button>
     </div>
 
     <div class="ui-panel bottom-left" id="labelContainer" style="display: none; pointer-events: auto; gap: 15px;">
@@ -33,9 +35,10 @@
     </div>
 
     <div class="ui-panel bottom-right">
+        <button id="deleteSelected" class="btn-danger">Удалить выд.</button>
         <button id="exportJSON">Экспорт</button>
         <button id="importJSON">Импорт</button>
-        <button id="resetPositions" class="btn-danger">Сброс позиций</button>
+        <button id="resetPositions" class="btn-danger">Сброс всех поз.</button>
     </div>
     <input type="file" id="fileInput" style="display: none;" accept=".json">
 
